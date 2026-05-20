@@ -1,31 +1,30 @@
-import requests
 import os
 import json
-import numpy as np
 import pandas as pd
-from sklearn.metrics.pairwise import cosine_similarity
 import joblib
+from sentence_transformers import SentenceTransformer
 
-def create_embedding(text_list):
-    # https://github.com/ollama/ollama/blob/main/docs/api.md#generate-embeddings
-    r = requests.post("http://localhost:11434/api/embed", json={
-        "model": "bge-m3",
-        "input": text_list
-    })
+print("Downloading/Loading the embedding model... (This might take a minute)")
+embedder = SentenceTransformer("BAAI/bge-m3")
 
-    embedding = r.json()["embeddings"] 
-    return embedding
-
-
-jsons = os.listdir("jsons")  # List all the jsons 
+jsons = os.listdir("jsons")  # Make sure the 'jsons' folder exists and has your files
 my_dicts = []
 chunk_id = 0
 
 for json_file in jsons:
-    with open(f"jsons/{json_file}") as f:
+    if not json_file.endswith('.json'):
+        continue
+        
+    with open(f"jsons/{json_file}", "r", encoding="utf-8") as f:
         content = json.load(f)
+        
     print(f"Creating Embeddings for {json_file}")
-    embeddings = create_embedding([c['text'] for c in content['chunks']])
+    
+    # Get all text chunks
+    texts = [c['text'] for c in content['chunks']]
+    
+    # Generate embeddings
+    embeddings = embedder.encode(texts)
        
     for i, chunk in enumerate(content['chunks']):
         chunk['chunk_id'] = chunk_id
@@ -34,6 +33,7 @@ for json_file in jsons:
         my_dicts.append(chunk) 
 
 df = pd.DataFrame.from_records(my_dicts)
+
 # Save this dataframe
 joblib.dump(df, 'embeddings.joblib')
-
+print("✅ Successfully created embeddings.joblib!")
